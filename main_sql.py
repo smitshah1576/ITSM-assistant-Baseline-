@@ -1,9 +1,8 @@
 import sqlite3
 
-import ollama
-
 from text_to_sql.sql_generator import generate_sql
-from config import DB_DIR, LLM_MODEL
+from config import DB_DIR, GROQ_MODEL
+from groq_client import get_groq_client
 from text_to_sql.validator import validate_sql
 
 
@@ -71,9 +70,8 @@ def answer_question(question, sql, cursor):
     response = rows[:MAX_RESULT_ROWS]
 
     try:
-        answer = ollama.chat(
-            model=LLM_MODEL,
-            options={"temperature": 0.3},
+        answer = get_groq_client().chat.completions.create(
+            model=GROQ_MODEL,
             messages=[
                 {
                     "role": "system",
@@ -93,12 +91,14 @@ def answer_question(question, sql, cursor):
                     ),
                 },
             ],
+            temperature=0.3,
+            max_completion_tokens=1000,
         )
-        content = answer["message"]["content"]
+        content = answer.choices[0].message.content
         if not isinstance(content, str) or not content.strip():
-            raise ValueError("Ollama returned an empty or malformed response")
+            raise ValueError("Groq returned an empty or malformed response")
     except (KeyError, ValueError, TypeError) as exc:
-        print(f"Error interpreting Ollama response: {exc}")
+        print(f"Error interpreting Groq response: {exc}")
         return
     except Exception as exc:
         print(f"Error generating natural-language answer: {exc}")

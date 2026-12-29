@@ -1,10 +1,10 @@
 # Classify a ticket: type, category, priority and queue, as JSON checked by Pydantic.
 from typing import Literal, get_args
 
-import ollama
 from pydantic import BaseModel, ValidationError
 
-from ticket_search.config import LLM_MODEL
+from config import GROQ_MODEL
+from groq_client import get_groq_client
 
 # The dataset has 4 types; this task needs 2 (ITIL: a Problem is the cause behind
 # incidents, a Change is something the customer asks for).
@@ -117,14 +117,18 @@ def classify(text, similar_tickets):
     ]
     last_error = None
     for attempt in range(2):
-        response = ollama.chat(
-            model=LLM_MODEL,
+        response = get_groq_client().chat.completions.create(
+            model=GROQ_MODEL,
             messages=messages,
-            format=TicketClassification.model_json_schema(),
-            options={"temperature": 0, "num_ctx": 4096},
+            response_format={"type": "json_object"},
+            temperature=0,
+            max_completion_tokens=300,
         )
         try:
-            return TicketClassification.model_validate_json(response["message"]["content"])
+            content = response.choices[0].message.content
+            if not isinstance(content, str):
+                raise ValueError("Groq returned an empty classification response.")
+            return TicketClassification.model_validate_json(content)
         except ValidationError as error:
             last_error = error
     raise last_error

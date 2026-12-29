@@ -1,7 +1,7 @@
 # Interactive classification and search over tickets and KB articles.
 import pandas as pd
 
-from ticket_search.config import DATA_DIR, LLM_MODEL
+from config import DATA_DIR, GROQ_MODEL
 from ticket_search.resolve import resolve
 from ticket_search.hybrid_search import reciprocal_rank_fusion
 from ticket_search.semantic_search import semantic_search
@@ -73,5 +73,5 @@ if __name__ == "__main__":
         line = score + "  " + r["source"].ljust(7) + "  " + r["id"].ljust(6) + "  [" + r["queue"] + "]  " + r["subject"]
         print(line)
 
-    print("\nResolution (" + LLM_MODEL + "):\n")
+    print("\nResolution (" + GROQ_MODEL + "):\n")
     resolve(query, results)

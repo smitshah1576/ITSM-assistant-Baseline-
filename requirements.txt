@@ -14,8 +14,10 @@ numpy>=1.26,<3
 pandas>=2.2,<4
 pyarrow>=18,<25
 
-# Local LLM client, SQL validation, and ticket classification
+# Local embeddings, Groq chat API, SQL validation, and ticket classification
 ollama>=0.4,<1
+groq>=0.13,<1
+python-dotenv>=1,<2
 sqlglot>=26,<31
 pydantic>=2.7,<3
 scikit-learn>=1.5,<2

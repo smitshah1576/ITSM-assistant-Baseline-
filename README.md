@@ -2,9 +2,9 @@
 
 A local support assistant implemented in Python. It combines retrieval over
 Microsoft Windows support articles and historical tickets with read-only
-question answering over ticket records. Ollama runs the chat and embedding
-models locally; ChromaDB stores semantic vectors, and BM25 provides lexical
-retrieval.
+question answering over ticket records. Groq provides chat completions;
+Ollama generates embeddings locally. ChromaDB stores semantic vectors, and
+BM25 provides lexical retrieval.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ retrieval.
 User question
     |
     v
-main.py -- Ollama tool selection and conversation loop
+main.py -- Groq tool selection and conversation loop
     |
     +-- kb_search ------ Chroma semantic search + BM25 keyword search
     |                         \ reciprocal-rank fusion
@@ -20,19 +20,19 @@ main.py -- Ollama tool selection and conversation loop
     +-- ticket_search -- Chroma semantic search + BM25 keyword search
     |                         \ reciprocal-rank fusion
     |
-    +-- text_to_sql ---- Ollama SQL generation -> sqlglot validation
+    +-- text_to_sql ---- Groq SQL generation -> sqlglot validation
                               -> read-only SQLite execution
     |
     v
-Ollama composes a response from the tool results
+Groq composes a response from the tool results
 ```
 
-`main.py` registers the three capabilities as Ollama tools. The model chooses
-which tools to call, the application executes them, then sends their results
-back to the model. The loop continues until the model returns a user-facing
-answer. The system prompt asks it to ground claims in retrieved evidence and
-cite sources; citations are requested through prompting, not independently
-verified by code.
+`main.py` registers the three capabilities as Groq function tools. The model
+chooses which tools to call, the application executes them, then sends their
+results back to the model. The loop continues until the model returns a
+user-facing answer. The system prompt asks it to ground claims in retrieved
+evidence and cite sources; citations are requested through prompting, not
+independently verified by code.
 
 ## Retrieval implementation
 
@@ -82,7 +82,7 @@ collection count, and the SQL schema description. These caches are per process.
 from columns with at most 15 distinct non-null values in the prompt. The schema
 string is cached in-process.
 
-`text_to_sql/sql_generator.py` asks the configured chat model to produce
+`text_to_sql/sql_generator.py` asks the configured Groq model to produce
 SQLite SQL. `text_to_sql/validator.py` parses the output with SQLGlot, permits
 SELECT/UNION queries, rejects multiple statements and listed modification
 operations, and checks referenced table names. The combined assistant executes
@@ -94,7 +94,7 @@ asks the model to turn the SQL result into natural language.
 
 ## Ticket classification and evaluation
 
-`ticket_classification/classify.py` uses Ollama to classify a ticket into
+`ticket_classification/classify.py` uses Groq to classify a ticket into
 type, category, priority, and queue. Pydantic validates the structured JSON
 response; similar historical tickets are supplied as examples.
 
@@ -105,19 +105,36 @@ Category scoring uses the ticket's tags as its reference because the dataset
 does not provide a separate category label. This is a dataset-specific
 evaluation script, not a general automated test suite.
 
+## RAG and assistant evaluation
+
+The labeled `datasets/user_query_routing_200.csv` set supports separate KB and ticket
+retrieval metrics, plus end-to-end tool routing and operational measurements.
+Run `python -m evaluation.evaluate_retrieval` for Recall@k, MRR@k, nDCG@k, and
+context precision, or `python -m evaluation.evaluate_assistant` for tool
+choice, evidence sufficiency, errors, latency, tokens, and optional cost. The
+assistant evaluation makes live Groq calls. Its SQL answer accuracy is
+reported as unavailable because the current CSV contains query descriptions
+rather than expected SQL result values. See
+[evaluation/README.md](./evaluation/README.md) for metric definitions and
+options.
+
 ## Setup and run
 
-Requirements: Python 3.12+, [Ollama](https://ollama.com/) running locally,
-the source datasets, and the Microsoft support Markdown corpus. The configured
-models are `qwen2.5:7b` for chat and `mxbai-embed-large` for embeddings.
+Requirements: Python 3.12+, a Groq API key, [Ollama](https://ollama.com/)
+running locally for embeddings, the source datasets, and the Microsoft
+support Markdown corpus. The default Groq chat model is
+`llama-3.3-70b-versatile`; the local embedding model is `mxbai-embed-large`.
+Chat prompts and retrieved content are sent to Groq, so do not use this setup
+with data that must remain local.
 
-Install dependencies and retrieve the models:
+Paste your key into the ignored `.env` file. `GROQ_MODEL` can be changed there
+to another model available to your Groq account. Install dependencies and
+retrieve the local embedding model:
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-ollama pull qwen2.5:7b
 ollama pull mxbai-embed-large
 ```
 
@@ -161,6 +178,7 @@ source data locally as well; the Parquet files are not tracked. Re-run the
 corresponding database or index build command if you intentionally replace its
 source input.
 
-`config.py` defines the application data/database paths and chat model.
+`config.py` loads the Groq API key and chat model from `.env`, and defines the
+application data/database paths.
 `ticket_search/config.py` defines ticket data, Chroma and embedding paths, and
-the chat and embedding model names.
+the local embedding model.

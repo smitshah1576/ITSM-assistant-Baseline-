@@ -1,7 +1,7 @@
-# Turn search results into a final resolution with the local LLM.
-import ollama
+# Turn search results into a final resolution with the configured Groq model.
+from groq_client import get_groq_client
 
-from ticket_search.config import LLM_MODEL
+from config import GROQ_MODEL
 
 SYSTEM = """You are an IT support agent producing a resolution for a customer's issue.
 
@@ -50,16 +50,21 @@ def resolve(query, results):
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": build_prompt(query, results)},
     ]
-    stream = ollama.chat(
-        model=LLM_MODEL,
+    stream = get_groq_client().chat.completions.create(
+        model=GROQ_MODEL,
         messages=messages,
-        options={"temperature": 0.3, "num_ctx": 8192}, 
+        temperature=0.3,
+        max_completion_tokens=400,
         stream=True,  # 
     )
 
     full_text = ""
     for chunk in stream:
-        piece = chunk["message"]["content"]
+        if not chunk.choices:
+            continue
+        piece = chunk.choices[0].delta.content
+        if not piece:
+            continue
         print(piece, end="", flush=True)
         full_text += piece
     print()

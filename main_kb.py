@@ -1,9 +1,8 @@
-from ticket_search.config import LLM_MODEL
+from config import GROQ_MODEL, DATA_DIR
 from kb_search.hybrid_search import reciprocal_rank_fusion, validate_index
 from kb_search.keyword_search import keyword_search
 from kb_search.resolve import resolve
 from kb_search.semantic_search import semantic_search
-from config import DATA_DIR
 import pandas as pd
 
 def ask_query():
@@ -69,5 +68,5 @@ if __name__ == "__main__":
         score = "%.4f" % document.metadata["rrf_score"]
         print(score + "  " + source_text(document))
 
-    print("\nResolution (" + LLM_MODEL + "):\n")
+    print("\nResolution (" + GROQ_MODEL + "):\n")
     resolve(query, results)

@@ -20,6 +20,7 @@ venv/
 /chroma/
 /embeddings/
 /sqlite_db/*.db
+/evaluation/reports/
 
 # Temporary files and logs
 *.tmp
