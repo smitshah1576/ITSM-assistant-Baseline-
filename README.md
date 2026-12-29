@@ -1,81 +1,136 @@
 # IT Support Assistant
 
-A local support assistant for searching Microsoft Windows support articles,
-finding similar historical help-desk tickets, and answering questions about
-ticket records with read-only SQLite queries. The application uses Ollama for
-chat and embeddings, ChromaDB for semantic indexes, and BM25 for keyword
+A local support assistant implemented in Python. It combines retrieval over
+Microsoft Windows support articles and historical tickets with read-only
+question answering over ticket records. Ollama runs the chat and embedding
+models locally; ChromaDB stores semantic vectors, and BM25 provides lexical
 retrieval.
 
-## Features
+## Architecture
 
-- **Knowledge-base search:** hybrid semantic and keyword retrieval over the
-  Microsoft support articles in `MicrosoftDocs SupportArticles-docs main
-  support-windows-client/`.
-- **Ticket search:** hybrid retrieval over the training tickets, including the
-  original ticket text and recorded agent answer.
-- **Text-to-SQL:** generates and validates read-only SQLite queries against the
-  `tickets` table.
-- **Combined assistant:** `main.py` exposes all three capabilities as tools and
-  answers questions using the relevant evidence.
-- **Ticket classification:** `ticket_classification/` contains ticket
-  classification and evaluation code.
-
-## Requirements
-
-- Python 3.12 or later.
-- [Ollama](https://ollama.com/) installed and running locally.
-- The project datasets and Microsoft support article corpus described below.
-- Enough disk space and memory for the Ollama models and local indexes.
-
-The configured models are `qwen2.5:7b` for chat and `mxbai-embed-large` for
-embeddings. Download them before running the application:
-
-```powershell
-ollama pull qwen2.5:7b
-ollama pull mxbai-embed-large
+```text
+User question
+    |
+    v
+main.py -- Ollama tool selection and conversation loop
+    |
+    +-- kb_search ------ Chroma semantic search + BM25 keyword search
+    |                         \ reciprocal-rank fusion
+    |
+    +-- ticket_search -- Chroma semantic search + BM25 keyword search
+    |                         \ reciprocal-rank fusion
+    |
+    +-- text_to_sql ---- Ollama SQL generation -> sqlglot validation
+                              -> read-only SQLite execution
+    |
+    v
+Ollama composes a response from the tool results
 ```
 
-## Setup (Windows PowerShell)
+`main.py` registers the three capabilities as Ollama tools. The model chooses
+which tools to call, the application executes them, then sends their results
+back to the model. The loop continues until the model returns a user-facing
+answer. The system prompt asks it to ground claims in retrieved evidence and
+cite sources; citations are requested through prompting, not independently
+verified by code.
 
-From the project root:
+## Retrieval implementation
+
+### Knowledge-base articles
+
+`kb_search/kb_documents.py` recursively reads the Markdown corpus, parses
+frontmatter, preserves article and heading context, and splits long content
+into token-bounded chunks. Chunk IDs are based on the relative source path and
+chunk order; metadata carries the source path, title, and available headings
+and article fields.
+
+`kb_search/build_kb_index.py` embeds chunks with Ollama and upserts them into
+the `microsoft_kb_articles` Chroma collection. At the same time, it builds the
+BM25 keyword index. At search time, `kb_search/hybrid_search.py` retrieves up
+to 20 candidates from each retrieval method by default and fuses their ranks
+with reciprocal-rank fusion (RRF). The collection check verifies that Chroma
+is non-empty; it does not compare the indexed contents with the source corpus.
+
+### Historical tickets
+
+Ticket records come from `datasets/train.parquet`. Semantic indexing embeds
+each ticket's `full_text` and stores it with ticket metadata in Chroma's
+`tickets` collection. Keyword retrieval tokenizes `full_text` and scores
+records with BM25. `ticket_search/hybrid_search.py` retrieves at least 20
+candidates from both methods by default, then applies RRF.
+
+### Persistent and in-process caches
+
+Both BM25 indexes are serialized as versioned pickle files under `embeddings/`:
+
+- `tickets_bm25.pkl`
+- `kb_bm25.pkl`
+
+The index-building commands create these caches. If a cache is absent, the
+first keyword search builds it from source and saves it; a format/version
+mismatch raises an error with the rebuild command. Each process also keeps its
+loaded BM25 index in an `lru_cache`, so subsequent searches do not reload it.
+The pickle files are local generated artifacts and should only be loaded when
+they come from a trusted source.
+
+Other in-process caches include the compiled KB chunking tokenizer, the KB
+collection count, and the SQL schema description. These caches are per process.
+
+## Text-to-SQL implementation
+
+`text_to_sql/schema.py` reads the `tickets` table schema and includes values
+from columns with at most 15 distinct non-null values in the prompt. The schema
+string is cached in-process.
+
+`text_to_sql/sql_generator.py` asks the configured chat model to produce
+SQLite SQL. `text_to_sql/validator.py` parses the output with SQLGlot, permits
+SELECT/UNION queries, rejects multiple statements and listed modification
+operations, and checks referenced table names. The combined assistant executes
+the validated query against SQLite opened in read-only mode. It returns at
+most 1,000 rows and indicates when results were truncated.
+
+`main_sql.py` is a standalone SQL interface; unlike the combined tool, it also
+asks the model to turn the SQL result into natural language.
+
+## Ticket classification and evaluation
+
+`ticket_classification/classify.py` uses Ollama to classify a ticket into
+type, category, priority, and queue. Pydantic validates the structured JSON
+response; similar historical tickets are supplied as examples.
+
+`ticket_classification/eval_classify.py` runs classification against
+`datasets/test.parquet`, retrieves three similar tickets for each test item,
+and reports accuracy, classification reports, and a queue confusion matrix.
+Category scoring uses the ticket's tags as its reference because the dataset
+does not provide a separate category label. This is a dataset-specific
+evaluation script, not a general automated test suite.
+
+## Setup and run
+
+Requirements: Python 3.12+, [Ollama](https://ollama.com/) running locally,
+the source datasets, and the Microsoft support Markdown corpus. The configured
+models are `qwen2.5:7b` for chat and `mxbai-embed-large` for embeddings.
+
+Install dependencies and retrieve the models:
 
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+ollama pull qwen2.5:7b
+ollama pull mxbai-embed-large
 ```
 
-If PowerShell prevents environment activation, run the virtual environment's
-Python directly:
+Provide these inputs:
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+- `datasets/train.parquet` — ticket retrieval, classification, and database
+  source.
+- `datasets/test.parquet` — classification evaluation and test-ticket lookup
+  in the standalone search scripts.
+- `MicrosoftDocs SupportArticles-docs main support-windows-client/` at the
+  project root — recursive Markdown source for KB indexing.
 
-## Data files
-
-Place the following files in `datasets/`:
-
-- `train.parquet` — training tickets used for retrieval, indexing, and the
-  SQLite database.
-- `test.parquet` — test tickets used by the interactive ticket-ID lookup in
-  `main_kb.py` and `main_ticket.py`.
-
-These Parquet inputs are intentionally ignored by Git. The curated
-`user_query_routing_200.csv` dataset can remain alongside them.
-
-The Microsoft support article Markdown corpus should be present at the project
-root in the directory:
-
-```text
-MicrosoftDocs SupportArticles-docs main support-windows-client/
-```
-
-## Build local data and indexes
-
-Run these commands from the project root, after setting up the datasets,
-article corpus, Ollama service, and models:
+Build the local database and indexes from the project root:
 
 ```powershell
 python -m sqlite_db_setup.create_db
@@ -83,39 +138,29 @@ python -m ticket_search.build_tickets_index
 python -m kb_search.build_kb_index
 ```
 
-The commands create the SQLite database in `sqlite_db/`, ticket embeddings in
-`embeddings/`, and semantic collections in `chroma/`. The BM25 keyword indexes
-are also built and cached in `embeddings/`. If a BM25 cache is missing, the
-first keyword search builds it from the source data. These generated
-directories are ignored by Git and can be rebuilt with the commands above.
-
-## Run
-
-Start the combined tool-using assistant:
+Run the combined assistant:
 
 ```powershell
 python main.py
 ```
 
-Other interactive entry points:
+Standalone entry points are `python main_kb.py`, `python main_ticket.py`, and
+`python main_sql.py`. Run the classification evaluation with
+`python -m ticket_classification.eval_classify`.
 
-```powershell
-python main_kb.py       # Search and answer from KB articles
-python main_ticket.py   # Search and answer from historical tickets
-python main_sql.py      # Ask questions about ticket data
-```
+## Generated files and configuration
 
-The search-only behavior and prompts are implemented in `kb_search/` and
-`ticket_search/`. SQL queries are restricted to validated, read-only
-statements, and the database is opened in read-only mode when answering.
+The build commands create:
 
-## Configuration and maintenance
+- `sqlite_db/tickets.db` — SQLite ticket table.
+- `chroma/` — persistent Chroma collections for ticket and KB semantic search.
+- `embeddings/` — ticket embedding array and persisted BM25 indexes.
 
-`config.py` defines the data/database locations, `tickets` table name, and chat
-model. `ticket_search/config.py` defines the model names and generated
-embedding/index directories.
+These are local generated artifacts and are ignored by Git. The project keeps
+source data locally as well; the Parquet files are not tracked. Re-run the
+corresponding database or index build command if you intentionally replace its
+source input.
 
-If the source articles or ticket data changes, rebuild the corresponding KB
-index, ticket index, and/or SQLite database. Rebuild the database and ticket
-index whenever `train.parquet` changes so the search and SQL views stay in
-sync.
+`config.py` defines the application data/database paths and chat model.
+`ticket_search/config.py` defines ticket data, Chroma and embedding paths, and
+the chat and embedding model names.
