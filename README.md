@@ -85,8 +85,9 @@ python -m kb_search.build_kb_index
 
 The commands create the SQLite database in `sqlite_db/`, ticket embeddings in
 `embeddings/`, and semantic collections in `chroma/`. The BM25 keyword indexes
-are prepared from the source files when needed. These generated directories
-are ignored by Git and can be rebuilt with the commands above.
+are also built and cached in `embeddings/`. If a BM25 cache is missing, the
+first keyword search builds it from the source data. These generated
+directories are ignored by Git and can be rebuilt with the commands above.
 
 ## Run
 

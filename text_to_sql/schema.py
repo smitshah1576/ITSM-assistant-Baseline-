@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 import sqlite3
 from config import DB_DIR, TABLE_NAME
 
@@ -6,6 +8,7 @@ from config import DB_DIR, TABLE_NAME
 MAX_LISTED_VALUES = 15
 
 
+@lru_cache(maxsize=1)
 def get_schema():
     conn = sqlite3.connect(f"file:{DB_DIR / "tickets.db"}?mode=ro", uri=True)
     columns = conn.execute(f"PRAGMA table_info({TABLE_NAME})").fetchall()

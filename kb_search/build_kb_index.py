@@ -9,6 +9,7 @@ from ticket_search.config import CHROMA_DIR, ROOT
 from ticket_search.embed import embed
 
 from kb_search.kb_documents import load_support_documents
+from kb_search.keyword_search import build_keyword_index
 
 COLLECTION_NAME = "microsoft_kb_articles"
 SUPPORT_ARTICLES_DIR = ROOT / "MicrosoftDocs SupportArticles-docs main support-windows-client"
@@ -62,6 +63,7 @@ def build_kb_index(source_dir: Path = SUPPORT_ARTICLES_DIR) -> int:
         indexed_count += len(batch)
         print(f"Indexed chunks: {indexed_count}/{len(documents)}")
 
+    build_keyword_index(documents)
     print(f"{COLLECTION_NAME}: {collection.count()} records in {CHROMA_DIR}")
     return indexed_count
 

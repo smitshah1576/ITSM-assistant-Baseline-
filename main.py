@@ -2,6 +2,7 @@ import json
 import sqlite3
 import sys
 from typing import Any
+from datetime import datetime
 
 import ollama
 
@@ -87,7 +88,7 @@ def _search_arguments(arguments: dict[str, Any]) -> tuple[str, int]:
 
 
 def kb_search_tool(arguments: dict[str, Any]) -> list[dict[str, Any]]:
-    print(f"using kb search...\n")
+    print(f"\nUSING KB SEARCH... {datetime.now().strftime("%H:%M:%S")}\n")
     query, k = _search_arguments(arguments)
     return [
         {
@@ -100,13 +101,13 @@ def kb_search_tool(arguments: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def ticket_search_tool(arguments: dict[str, Any]) -> list[dict[str, Any]]:
-    print(f"using ticket search...\n")
+    print(f"\nUSING TICKET SEARCH... {datetime.now().strftime("%H:%M:%S")}\n")
     query, k = _search_arguments(arguments)
     return search_tickets(query, k=k)
 
 
 def text_to_sql_tool(arguments: dict[str, Any]) -> dict[str, Any]:
-    print(f"running sql query...\n")
+    print(f"\nRUNNING SQL QUERIES... {datetime.now().strftime("%H:%M:%S")} \n")
     question = arguments.get("question")
     if not isinstance(question, str) or not question.strip():
         raise ValueError("question must be a non-empty string.")
@@ -149,13 +150,13 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> Any:
     if handler is None:
         return {"error": f"Unknown tool: {name}"}
     try:
-        return handler(arguments)
+        return handler(arguments) # running the tool and returning its response
     except Exception as exc:
         print(f"Tool {name} failed: {exc}", file=sys.stderr)
         return {"error": str(exc)}
 
 
-def _assistant_message(message: Any) -> dict[str, Any]:
+def _assistant_message(message: Any) -> dict[str, Any]: # to store AI response as AIMessage
     assistant_message: dict[str, Any] = {
         "role": "assistant",
         "content": message.get("content") or "",
@@ -223,9 +224,9 @@ RESPONSE STYLE
 - Avoid unnecessary repetition and unsupported cautions."""
             ),
         }
-    ]
+    ] # SystemMessage
 
-    while True:
+    while True: # user questions loop
         try:
             question = input("You (q to quit): ").strip()
         except (EOFError, KeyboardInterrupt):
@@ -237,16 +238,19 @@ RESPONSE STYLE
         if not question:
             continue
 
-        messages.append({"role": "user", "content": question})
+        messages.append({"role": "user", "content": question}) #HumanMessage
         while True:
+            
+            print(f"\n'messages' passed to the llm.. {datetime.now().strftime("%H:%M:%S")}\n")
             response = ollama.chat(model=LLM_MODEL, messages=messages, tools=TOOLS)
             message = response["message"]
-            messages.append(_assistant_message(message))
+            messages.append(_assistant_message(message)) #AIMessage
 
-            calls = message.get("tool_calls") or []
+            calls = message.get("tool_calls") or [] # extracting the tools the AI assistant want to call
             if not calls:
-                print(f"Assistant: {message.get('content') or ''}\n")
-                break
+                print(f"Assistant: {message.get('content') or ''}\n") # printing the AIMessage if no more tools needed
+                print(f"\nResponse at: {datetime.now().strftime("%H:%M:%S")}")
+                break 
 
             for call in calls:
                 function = call["function"]
@@ -259,7 +263,7 @@ RESPONSE STYLE
                         "tool_name": name,
                         "content": json.dumps(result, ensure_ascii=False, default=str),
                     }
-                )
+                ) # ToolMessage
 
 
 if __name__ == "__main__":

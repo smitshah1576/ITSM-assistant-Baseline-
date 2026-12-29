@@ -3,6 +3,7 @@ import pandas as pd
 
 from ticket_search.config import CHROMA_DIR, DATA_DIR, EMB_DIR
 from ticket_search.embed import embed_cached
+from ticket_search.keyword_search import build_keyword_index
 
 
 train = pd.read_parquet(DATA_DIR / "train.parquet")
@@ -32,6 +33,7 @@ tickets.add(
     documents=train["full_text"].tolist(),
     metadatas=metadatas,
 )
+build_keyword_index(train)
 print("tickets:", tickets.count())
 
 # if "tickets2" in existing:

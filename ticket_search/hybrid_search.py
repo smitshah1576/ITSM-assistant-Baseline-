@@ -36,13 +36,14 @@ def reciprocal_rank_fusion(*ranked_lists, rrf_k=60, limit=5):
     )[:limit]
 
 
-def hybrid_search(query, k=5, rrf_k=60):
+def hybrid_search(query, k=5, rrf_k=60, candidate_k=20):
     """Return tickets ranked by fused semantic and BM25 search results."""
-    if k <= 0:
-        raise ValueError("k must be greater than zero.")
+    if k <= 0 or candidate_k <= 0:
+        raise ValueError("k and candidate_k must be greater than zero.")
 
-    semantic_results = semantic_search(query, k)
-    keyword_results = keyword_search(query, k)
+    candidate_count = max(k, candidate_k)
+    semantic_results = semantic_search(query, candidate_count)
+    keyword_results = keyword_search(query, candidate_count)
     return reciprocal_rank_fusion(
         semantic_results, keyword_results, rrf_k=rrf_k, limit=k
     )

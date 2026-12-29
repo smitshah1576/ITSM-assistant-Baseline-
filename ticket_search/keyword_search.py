@@ -4,10 +4,13 @@ from functools import lru_cache
 import pandas as pd
 from rank_bm25 import BM25Okapi
 
-from ticket_search.config import DATA_DIR
+from bm25_index_cache import load_index_cache, save_index_cache
+from ticket_search.config import DATA_DIR, EMB_DIR
 
 TAG_COLUMNS = tuple(f"tag_{i}" for i in range(1, 10))
 METADATA_COLUMNS = ("subject", "answer", "queue", "type", "priority")
+KEYWORD_INDEX_PATH = EMB_DIR / "tickets_bm25.pkl"
+INDEX_VERSION = 1
 
 
 def tokenize(text):
@@ -23,7 +26,22 @@ def _metadata_text(value):
 
 @lru_cache(maxsize=1)
 def _get_index():
-    train = pd.read_parquet(DATA_DIR / "train.parquet")
+    if not KEYWORD_INDEX_PATH.is_file():
+        print("Building ticket BM25 index cache...")
+        return build_keyword_index()
+
+    return load_index_cache(
+        KEYWORD_INDEX_PATH,
+        kind="ticket",
+        index_version=INDEX_VERSION,
+        rebuild_command="python -m ticket_search.build_tickets_index",
+    )
+
+
+def build_keyword_index(train=None):
+    if train is None:
+        train = pd.read_parquet(DATA_DIR / "train.parquet")
+
     records = train.to_dict("records")
     tokenized_documents = [
         tokenize(_metadata_text(record["full_text"])) for record in records
@@ -32,7 +50,15 @@ def _get_index():
         raise ValueError("The training dataset contains no searchable ticket text.")
 
     vocabulary = {token for document in tokenized_documents for token in document} # set of all tokens in the dataset.
-    return BM25Okapi(tokenized_documents), records, vocabulary
+    index = BM25Okapi(tokenized_documents), records, vocabulary
+    save_index_cache(
+        KEYWORD_INDEX_PATH,
+        index,
+        kind="ticket",
+        index_version=INDEX_VERSION,
+    )
+    _get_index.cache_clear()
+    return index
 
 
 def keyword_search(query, k=5):

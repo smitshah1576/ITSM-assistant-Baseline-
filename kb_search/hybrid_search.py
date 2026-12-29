@@ -2,33 +2,19 @@ from functools import lru_cache
 
 from langchain_core.documents import Document
 
-from kb_search.keyword_search import (
-    get_prepared_documents,
-    keyword_search,
-)
+from kb_search.keyword_search import keyword_search
 from kb_search.semantic_search import get_collection, semantic_search
 
 
 @lru_cache(maxsize=1)
 def validate_index():
-    documents = get_prepared_documents()
-    document_ids = [document.id for document in documents]
-    if any(document_id is None for document_id in document_ids):
-        raise ValueError("Every prepared document must have a stable ID.")
-    if len(set(document_ids)) != len(document_ids):
-        raise ValueError("Prepared KB documents contain duplicate IDs.")
-
-    collection = get_collection()
-    stored = collection.get(include=["documents"])
-    stored_documents = dict(zip(stored["ids"], stored["documents"], strict=True))
-    if stored_documents != {
-        document.id: document.page_content for document in documents
-    }:
+    document_count = get_collection().count()
+    if document_count == 0:
         raise ValueError(
-            "The Chroma KB collection does not match the current prepared articles. "
+            "The Chroma KB collection is empty. "
             "Run python -m kb_search.build_kb_index before retrieval."
         )
-    return len(documents)
+    return document_count
 
 
 def reciprocal_rank_fusion(*ranked_lists, rrf_k=60, limit=5):
