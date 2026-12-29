@@ -1,0 +1,27 @@
+Excluded navigation/resource pages (25 files)
+
+active-directory/active-directory-overview.md
+admin-development/admin-development-overview.md
+application-management/application-management-overview.md
+app-v/app-v-overview.md
+backup-and-storage/backup-and-storage-overview.md
+certificates-and-public-key-infrastructure-pki/certificates-and-public-key-infrastructure-pki-overview.md
+group-policy/group-policy-overview.md
+high-availability/high-availability-overview.md
+installing-updates-features-roles/windows-servicing-updates-and-features-on-demand-overview.md
+licensing-and-activation/licensing-and-activation-overview.md
+networking/networking-overview.md
+performance/performance-overview.md
+printing/printing-overview.md
+remote/remote-desktop-services-overview.md
+setup-upgrade-and-drivers/setup-upgrade-and-drivers-overview.md
+setup-upgrade-and-drivers/windows-device-and-driver-management-overview.md
+shell-experience/shell-experience-overview.md
+system-management-components/system-management-components-overview.md
+ue-v/ue-v-overview.md
+user-profiles-and-logon/userprofiles-and-logon-overview.md
+virtualization/virtualization-overview.md
+windows-security/windows-security-overview.md
+windows-troubleshooters/active-and-retired-troubleshooters-windows-10.md
+windows-troubleshooters/windows-troubleshooters-overview.md
+installing-updates-features-roles/additional-resources-for-windows-update.md
