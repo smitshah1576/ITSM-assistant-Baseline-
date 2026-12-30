@@ -13,6 +13,7 @@ from evaluation.common import (
     load_cases,
     retrieval_metrics,
 )
+from evaluation.reporting import write_retrieval_csvs
 from kb_search.hybrid_search import hybrid_search as search_kb
 from ticket_search.hybrid_search import hybrid_search as search_tickets
 
@@ -151,8 +152,12 @@ def main() -> None:
     report = evaluate(cases, args.ks)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    csv_paths = write_retrieval_csvs(report, args.output)
     print(json.dumps(report["summary"], indent=2))
     print(f"\nFull report: {args.output}")
+    print("CSV reports:")
+    for path in csv_paths:
+        print(f"  {path}")
 
 
 if __name__ == "__main__":

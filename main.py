@@ -10,7 +10,7 @@ from kb_search.hybrid_search import hybrid_search as search_kb
 from ticket_search.hybrid_search import hybrid_search as search_tickets
 
 
-MAX_RESULT_ROWS = 1000
+MAX_RESULT_ROWS = 100
 MAX_TOOL_ROUNDS = 2
 
 TOOLS = [

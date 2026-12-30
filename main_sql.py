@@ -6,7 +6,7 @@ from groq_client import get_groq_client
 from text_to_sql.validator import validate_sql
 
 
-MAX_RESULT_ROWS = 1000
+MAX_RESULT_ROWS = 100
 
 
 def generate_validated_sql(question):
@@ -87,7 +87,11 @@ def answer_question(question, sql, cursor):
                         f"\n\nquestion:\n{question}\n\n"
                         f"sql query:\n{sql}\n\n"
                         f"sql output:\n{response}"
-                        + ("\nThe result was truncated to 1000 rows." if truncated else "")
+                        + (
+                            f"\nThe result was truncated to {MAX_RESULT_ROWS} rows."
+                            if truncated
+                            else ""
+                        )
                     ),
                 },
             ],

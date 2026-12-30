@@ -20,6 +20,7 @@ from evaluation.common import (
     parse_sql_gold,
     sql_result_matches,
 )
+from evaluation.reporting import write_assistant_csvs
 from text_to_sql import sql_generator
 
 
@@ -217,7 +218,7 @@ def _run_case(case: dict[str, str], include_answer: bool) -> dict[str, Any]:
     actual_tools = {call["name"] for call in tool_calls}
     tool_choice_accuracy = (
         actual_tools == expected_tools
-        if case["answer_source"] != "gray_area"
+        if not run_failure and case["answer_source"] != "gray_area"
         else None
     )
     expected_by_retriever = {
@@ -231,7 +232,7 @@ def _run_case(case: dict[str, str], include_answer: bool) -> dict[str, Any]:
                 set(retrieved[tool_name]) & relevant_ids
             )
 
-    if case["answer_source"] == "gray_area":
+    if run_failure or case["answer_source"] == "gray_area":
         evidence_sufficient = None
     elif case["answer_source"] == "text_to_sql":
         sql_results = [
@@ -244,7 +245,11 @@ def _run_case(case: dict[str, str], include_answer: bool) -> dict[str, Any]:
     else:
         evidence_sufficient = all(evidence_hits.get(tool_name) for tool_name in expected_tools)
 
-    likely_abstained = bool(ABSTENTION_PHRASES.search(response_text))
+    likely_abstained = (
+        bool(ABSTENTION_PHRASES.search(response_text))
+        if not run_failure
+        else None
+    )
     token_records = [
         call
         for call in model_calls
@@ -520,6 +525,12 @@ def main_cli() -> None:
         type=Path,
         default=DATA_DIR / "user_query_routing_200.csv",
     )
+    parser.add_argument(
+        "--offset",
+        type=int,
+        default=0,
+        help="Zero-based starting case index, useful with --limit for batching.",
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--include-answer-text", action="store_true")
     parser.add_argument("--input-price-per-million", type=_price)
@@ -538,9 +549,15 @@ def main_cli() -> None:
         )
 
     cases = load_cases(args.input)
+    if args.offset < 0:
+        parser.error("--offset cannot be negative.")
     if args.limit is not None:
         if args.limit <= 0:
             parser.error("--limit must be greater than zero.")
+    if args.offset >= len(cases):
+        parser.error("--offset must be less than the number of input cases.")
+    cases = cases[args.offset :]
+    if args.limit is not None:
         cases = cases[: args.limit]
 
     report = evaluate(
@@ -551,6 +568,7 @@ def main_cli() -> None:
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    csv_paths = write_assistant_csvs(report, args.output)
     print(json.dumps(report["summary_by_answer_source"], indent=2))
     sql_accuracy = report["sql_answer_accuracy"]
     if sql_accuracy["value"] is None:
@@ -562,6 +580,9 @@ def main_cli() -> None:
             f"({sql_accuracy['scored_cases']} gold-labeled cases)"
         )
     print(f"Full report: {args.output}")
+    print("CSV reports:")
+    for path in csv_paths:
+        print(f"  {path}")
 
 
 if __name__ == "__main__":
